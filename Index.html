@@ -1,1 +1,220 @@
+HTML
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PRO CORTEX AI</title>
+<style>
+*{box-sizing:border-box}
+body{
+margin:0;background:#07111f;color:white;
+font-family:Arial,sans-serif;padding:15px
+}
+header{text-align:center;color:#00f5ff}
+h1{margin-bottom:5px}
+.card{
+background:#122238;border:1px solid #174766;
+border-radius:12px;padding:15px;margin:12px 0
+}
+button,select,input{
+padding:12px;border-radius:7px;border:0;
+margin:5px;background:#00d9ff;color:#00101a;
+font-weight:bold
+}
+button{cursor:pointer}
+.value{font-size:25px;color:#00f5ff;font-weight:bold}
+.signal{font-size:22px;color:#00ff99}
+.digits{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
+.digit{
+background:#203750;padding:12px 4px;
+text-align:center;border-radius:7px
+}
+.bar{height:8px;background:#30445c;border-radius:8px}
+.fill{height:8px;background:#00e5ff;border-radius:8px}
+small{color:#a8c6dc}
+</style>
+</head>
+<body>
+
+<header>
+<h1>⚡ PRO CORTEX AI</h1>
+<p>DERIV SYNTHETIC INDEX ANALYZER</p>
+</header>
+
+<div class="card">
+<h3>Market Selection</h3>
+<select id="market">
+<option value="1HZ100V">Volatility 100 (1s)</option>
+<option value="R_100">Volatility 100</option>
+<option value="R_75">Volatility 75</option>
+<option value="R_50">Volatility 50</option>
+<option value="R_25">Volatility 25</option>
+<option value="R_10">Volatility 10</option>
+</select>
+<br>
+<button onclick="connect()">CONNECT LIVE TICKS</button>
+<p id="status">Disconnected</p>
+</div>
+
+<div class="card">
+<h3>Latest Market Tick</h3>
+<div class="value" id="price">Waiting...</div>
+<p>Last Digit: <span class="value" id="last">-</span></p>
+<p>Total Ticks: <span id="count">0</span></p>
+</div>
+
+<div class="card">
+<h3>Digit Frequency (0-9)</h3>
+<div class="digits" id="digits"></div>
+</div>
+
+<div class="card">
+<h3>Market Analysis</h3>
+<p>Even: <span id="even">0%</span></p>
+<div class="bar"><div class="fill" id="evenbar"></div></div>
+<p>Odd: <span id="odd">0%</span></p>
+<div class="bar"><div class="fill" id="oddbar"></div></div>
+<p>High Digits (5-9): <span id="high">0%</span></p>
+<p>Low Digits (0-4): <span id="low">0%</span></p>
+</div>
+
+<div class="card">
+<h3>AI Signal Suggestions</h3>
+<div class="signal" id="signal">WAITING FOR DATA</div>
+<p id="reason">Collecting market ticks...</p>
+<small>Signals are statistical observations, not guaranteed predictions.</small>
+</div>
+
+<div class="card">
+<h3>Risk Management</h3>
+<label>Account Balance</label><br>
+<input id="balance" type="number" placeholder="Enter balance">
+<p>Risk per trade: 0.5%</p>
+<div class="value" id="risk">0.00</div>
+<small>Suggested maximum risk amount per trade.</small>
+</div>
+
+<div class="card">
+<h3>Match / Differs Analysis</h3>
+<p>Most frequent digit: <span id="most">-</span></p>
+<p>Least frequent digit: <span id="least">-</span></p>
+<p>Analysis sample: <span id="sample">0</span> ticks</p>
+</div>
+
+<script>
+let ws=null;
+let history=[];
+let frequencies=Array(10).fill(0);
+
+function connect(){
+if(ws) ws.close();
+let market=document.getElementById("market").value;
+document.getElementById("status").textContent="Connecting...";
+ws=new WebSocket("wss://ws.derivws.com/websockets/v3?app_id=1089");
+
+ws.onopen=()=>{
+document.getElementById("status").textContent="Connected";
+ws.send(JSON.stringify({
+ticks:market,
+subscribe:1
+}));
+};
+
+ws.onmessage=(msg)=>{
+let data=JSON.parse(msg.data);
+if(data.tick){
+let quote=data.tick.quote;
+let decimals=(String(quote).split(".")[1]||"");
+let precision=decimals.length;
+let formatted=Number(quote).toFixed(precision);
+let digit=Number(formatted.slice(-1));
+
+document.getElementById("price").textContent=formatted;
+document.getElementById("last").textContent=digit;
+
+history.push(digit);
+if(history.length>100)history.shift();
+
+analyze();
+}
+};
+
+ws.onerror=()=>{
+document.getElementById("status").textContent="Connection error";
+};
+ws.onclose=()=>{
+document.getElementById("status").textContent="Disconnected";
+};
+}
+
+function analyze(){
+frequencies=Array(10).fill(0);
+history.forEach(d=>frequencies[d]++);
+
+let total=history.length;
+let even=history.filter(d=>d%2===0).length;
+let odd=total-even;
+let high=history.filter(d=>d>=5).length;
+let low=total-high;
+
+document.getElementById("count").textContent=total;
+document.getElementById("sample").textContent=total;
+document.getElementById("even").textContent=(even/total*100).toFixed(1)+"%";
+document.getElementById("odd").textContent=(odd/total*100).toFixed(1)+"%";
+document.getElementById("high").textContent=(high/total*100).toFixed(1)+"%";
+document.getElementById("low").textContent=(low/total*100).toFixed(1)+"%";
+
+document.getElementById("evenbar").style.width=(even/total*100)+"%";
+document.getElementById("oddbar").style.width=(odd/total*100)+"%";
+
+let html="";
+frequencies.forEach((n,i)=>{
+html+=`<div class="digit">${i}<br><b>${n}</b></div>`;
+});
+document.getElementById("digits").innerHTML=html;
+
+let max=Math.max(...frequencies);
+let min=Math.min(...frequencies);
+document.getElementById("most").textContent=frequencies.indexOf(max);
+document.getElementById("least").textContent=frequencies.indexOf(min);
+
+let signal="WAIT";
+let reason="Insufficient evidence. Continue observing.";
+
+if(total>=30){
+let evenRate=even/total;
+if(evenRate>=0.60){
+signal="EVEN OBSERVATION";
+reason="Even digits appeared more frequently in this sample.";
+}else if(evenRate<=0.40){
+signal="ODD OBSERVATION";
+reason="Odd digits appeared more frequently in this sample.";
+}else{
+reason="No strong even/odd imbalance detected.";
+}
+}
+document.getElementById("signal").textContent=signal;
+document.getElementById("reason").textContent=reason;
+
+let balance=Number(document.getElementById("balance").value)||0;
+document.getElementById("risk").textContent=(balance*0.005).toFixed(2);
+}
+
+document.getElementById("balance").addEventListener("input",()=>{
+let b=Number(document.getElementById("balance").value)||0;
+document.getElementById("risk").textContent=(b*0.005).toFixed(2);
+});
+
+document.getElementById("market").addEventListener("change",()=>{
+if(ws)connect();
+});
+
+document.getElementById("digits").innerHTML=
+Array.from({length:10},(_,i)=>
+`<div class="digit">${i}<br>0</div>`).join("");
+</script>
+</body>
+</html>
 
